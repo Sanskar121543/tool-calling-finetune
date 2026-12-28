@@ -1,9 +1,0 @@
-{"config": {"qlora": false, "seed": 0, "epochs": 1, "batch_size": 8, "accumulate": 2, "max_tokens": 2048, "rank": 16, "alpha": 32, "dropout": 0.05, "learning_rate": 0.0002, "weight_decay": 0.01, "warmup": 2, "clip": 1.0, "log_every": 2, "eval_every": 5, "limit": 160}, "environment": {"gpu": "NVIDIA GeForce RTX 4060 Laptop GPU", "python": "3.11.0", "torch": "2.14.1+cu126", "transformers": "5.27.1", "peft": "0.22.0", "os": "Windows-10-10.0.26300-SP0", "git_commit": "c3ded93", "uncommitted_code": true}, "train_examples": 160, "validation_examples": 500, "trainable_parameters": 10092544, "total_parameters": 606142464, "total_steps": 10}
-{"step": 2, "epoch": 0, "train_loss": 0.5739, "lr": 0.0002, "seconds": 6.6}
-{"step": 4, "epoch": 0, "train_loss": 0.3033, "lr": 0.0001923879532511287, "seconds": 12.1}
-{"step": 5, "validation_loss": 0.3795}
-{"step": 6, "epoch": 0, "train_loss": 0.1338, "lr": 0.000138268343236509, "seconds": 39.0}
-{"step": 8, "epoch": 0, "train_loss": 0.2879, "lr": 6.173165676349103e-05, "seconds": 51.1}
-{"step": 10, "epoch": 0, "train_loss": 0.1739, "lr": 7.612046748871327e-06, "seconds": 54.3}
-{"step": 10, "validation_loss": 0.3593}
-{"finished": true, "best_validation_loss": 0.3593, "seconds": 72.5, "peak_gpu_memory_gb": 5.38}
