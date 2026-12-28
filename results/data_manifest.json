@@ -1,0 +1,71 @@
+{
+  "seed": 0,
+  "sha256": {
+    "bfcl.jsonl": "577f390a3cc9c3b093d86c84a2f1cc586faf1a89063997e18fcffe61f19afeff",
+    "call_decision.jsonl": "99f76c4b35adc81ad028a22b334edc1236da9c2273c18311d4ac91a1c1532042",
+    "unseen_tools.jsonl": "4ecb37360814444b2c8d8f13d1f967786cdc87ddde586258a8dafe7438617ff6"
+  },
+  "splits": {
+    "train": {
+      "examples": 24498,
+      "with_call": 15631,
+      "by_source": {
+        "glaive": 17738,
+        "hermes": 671,
+        "toolace": 6089
+      }
+    },
+    "validation": {
+      "examples": 500,
+      "with_call": 304,
+      "by_source": {
+        "glaive": 440,
+        "hermes": 3,
+        "toolace": 57
+      }
+    },
+    "unseen_tools": {
+      "examples": 1500,
+      "with_call": 860,
+      "by_source": {
+        "glaive": 1265,
+        "hermes": 19,
+        "toolace": 216
+      }
+    },
+    "bfcl": {
+      "examples": 1240,
+      "with_call": 1000,
+      "by_source": {
+        "bfcl_irrelevance": 240,
+        "bfcl_multiple": 200,
+        "bfcl_parallel": 200,
+        "bfcl_parallel_multiple": 200,
+        "bfcl_simple": 400
+      }
+    },
+    "call_decision": {
+      "examples": 160,
+      "with_call": 80,
+      "by_source": {
+        "bfcl_live_irrelevance": 80,
+        "bfcl_live_simple": 80
+      }
+    }
+  },
+  "dropped": {
+    "glaive: duplicate": 21952,
+    "glaive: mixes functions from different splits": 3168,
+    "glaive: unparsable or unusable": 36184,
+    "glaive: uses a BFCL function name": 31039,
+    "hermes: mixes functions from different splits": 373,
+    "hermes: too long": 6,
+    "hermes: unparsable or unusable": 793,
+    "hermes: uses a BFCL function name": 11,
+    "toolace: duplicate": 10,
+    "toolace: mixes functions from different splits": 3739,
+    "toolace: too long": 116,
+    "toolace: unparsable or unusable": 847,
+    "toolace: uses a BFCL function name": 28
+  }
+}
