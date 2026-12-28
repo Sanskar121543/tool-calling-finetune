@@ -60,7 +60,7 @@ def learning_rate(step, total, warmup, peak):
 
 def token_loss(model, batch):
     """Summed cross-entropy over the answer tokens. Position t predicts token t+1."""
-    with torch.autocast("cuda", dtype=torch.bfloat16):
+    with torch.autocast(batch["input_ids"].device.type, dtype=torch.bfloat16):
         logits = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"]).logits
     return torch.nn.functional.cross_entropy(
         logits[:, :-1].flatten(0, 1).float(), batch["labels"][:, 1:].flatten(),
@@ -69,6 +69,22 @@ def token_loss(model, batch):
 
 def scored_tokens(batch):
     return (batch["labels"][:, 1:] != IGNORE).sum().item()
+
+
+def train_step(model, optimizer, group, clip):
+    """One optimiser update from several small batches (gradient accumulation)."""
+    device = next(model.parameters()).device
+    # Average over scored tokens in the whole group, not over batches.
+    tokens = sum(map(scored_tokens, group))
+    running = 0.0
+    for batch in group:
+        loss = token_loss(model, {k: v.to(device) for k, v in batch.items()}) / tokens
+        loss.backward()
+        running += loss.item()
+    torch.nn.utils.clip_grad_norm_(model.parameters(), clip)
+    optimizer.step()
+    optimizer.zero_grad(set_to_none=True)
+    return running
 
 
 @torch.no_grad()
@@ -133,19 +149,10 @@ def train(config, log_path, output_dir):
         batches = make_batches(train_set, config["batch_size"], rng)
         for start in range(0, len(batches), accumulate):
             group = [collate(b, pad_id) for b in batches[start:start + accumulate]]
-            # Average over scored tokens in the whole group, not over batches.
-            tokens = sum(map(scored_tokens, group))
-            running = 0.0
-            for batch in group:
-                loss = token_loss(model, {k: v.cuda() for k, v in batch.items()}) / tokens
-                loss.backward()
-                running += loss.item()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), config["clip"])
             rate = learning_rate(step, total_steps, config["warmup"], config["learning_rate"])
             for parameters in optimizer.param_groups:
                 parameters["lr"] = rate
-            optimizer.step()
-            optimizer.zero_grad(set_to_none=True)
+            running = train_step(model, optimizer, group, config["clip"])
             step += 1
 
             if step % config["log_every"] == 0:
