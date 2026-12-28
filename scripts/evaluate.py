@@ -38,13 +38,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--name", required=True)
     parser.add_argument("--adapter")
-    parser.add_argument("--quantize", choices=["int8", "nf4"])
+    parser.add_argument("--quantize", choices=["int8", "nf4", "rtn4"])
+    parser.add_argument("--model", help="local merged model; base model if omitted")
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--max-new-tokens", type=int, default=384)
     args = parser.parse_args()
 
     tokenizer = runtime.load_tokenizer()
-    model = runtime.load_model(args.quantize, args.adapter).eval()
+    model = runtime.load_model(args.quantize, args.adapter, path=args.model).eval()
+    weights_gb = torch.cuda.memory_allocated() / 2**30
     report = {"name": args.name, "settings": vars(args), "environment": runtime.environment(), "sets": {}}
 
     for name in SETS:
@@ -69,6 +71,8 @@ def main():
             for r, o, s in zip(records, outputs, results)), encoding="utf-8", newline="\n")
         print(json.dumps(report["sets"][name]["overall"], indent=2), flush=True)
 
+    report["memory_gb"] = {"after_loading": round(weights_gb, 3),
+                           "peak_while_generating": round(torch.cuda.max_memory_allocated() / 2**30, 3)}
     target = runtime.ROOT / "results" / "eval" / f"{args.name}.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(report, indent=2) + "\n", newline="\n")

@@ -12,11 +12,9 @@ import gc
 import json
 
 import torch
-from transformers import AutoModelForCausalLM
 
 from toolcall import runtime
 from toolcall.prompting import render_prompt
-from toolcall.quantize import quantize_decoder
 
 
 def margins(model, tokenizer, records):
@@ -50,22 +48,9 @@ def main():
     should_call = [i for i, r in enumerate(records) if r["should_call"]]
     should_reply = [i for i, r in enumerate(records) if not r["should_call"]]
 
-    def load(quantize=None):
-        if args.model:
-            options = {"dtype": torch.bfloat16, "device_map": "cuda"}
-            if quantize == "nf4":
-                from transformers import BitsAndBytesConfig
-                options["quantization_config"] = BitsAndBytesConfig(
-                    load_in_4bit=True, bnb_4bit_quant_type="nf4",
-                    bnb_4bit_compute_dtype=torch.bfloat16, bnb_4bit_use_double_quant=True)
-            return AutoModelForCausalLM.from_pretrained(args.model, **options).eval()
-        return runtime.load_model(quantize).eval()
-
     variants = {}
     for variant in ["full", "rtn4", "nf4"]:
-        model = load("nf4" if variant == "nf4" else None)
-        if variant == "rtn4":
-            print(f"rounded {quantize_decoder(model)} linear layers")
+        model = runtime.load_model(None if variant == "full" else variant, path=args.model).eval()
         variants[variant] = margins(model, tokenizer, records)
         del model
         gc.collect()

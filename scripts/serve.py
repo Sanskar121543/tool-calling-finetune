@@ -1,9 +1,7 @@
 """    python scripts/serve.py --mode continuous --model models/merged"""
 import argparse
 
-import torch
 import uvicorn
-from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from toolcall import runtime
 from toolcall.prompting import BASE_MODEL
@@ -20,12 +18,8 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
 
-    if args.model:
-        tokenizer = AutoTokenizer.from_pretrained(args.model)
-        model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16, device_map="cuda")
-    else:
-        tokenizer = runtime.load_tokenizer()
-        model = runtime.load_model(args.quantize)
+    tokenizer = runtime.load_tokenizer()
+    model = runtime.load_model(args.quantize, path=args.model)
 
     backend = TorchBackend(model, tokenizer.pad_token_id)
     engine = Engine(Scheduler(backend, args.mode, args.max_batch))

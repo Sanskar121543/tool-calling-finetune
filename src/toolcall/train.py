@@ -60,11 +60,15 @@ def learning_rate(step, total, warmup, peak):
 
 def token_loss(model, batch):
     """Summed cross-entropy over the answer tokens. Position t predicts token t+1."""
+    base = model.get_base_model() if hasattr(model, "get_base_model") else model
+    targets = batch["labels"][:, 1:]
+    scored = targets != IGNORE
     with torch.autocast(batch["input_ids"].device.type, dtype=torch.bfloat16):
-        logits = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"]).logits
-    return torch.nn.functional.cross_entropy(
-        logits[:, :-1].flatten(0, 1).float(), batch["labels"][:, 1:].flatten(),
-        ignore_index=IGNORE, reduction="sum")
+        hidden = base.model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"],
+                            use_cache=False).last_hidden_state
+        # The vocabulary is large, so build logits only where there is a token to predict.
+        logits = base.lm_head(hidden[:, :-1][scored])
+    return torch.nn.functional.cross_entropy(logits.float(), targets[scored], reduction="sum")
 
 
 def scored_tokens(batch):
@@ -121,6 +125,8 @@ def train(config, log_path, output_dir):
     model = get_peft_model(model, LoraConfig(
         r=config["rank"], lora_alpha=config["alpha"], lora_dropout=config["dropout"],
         target_modules=TARGET_MODULES, task_type="CAUSAL_LM"))
+    # Recompute activations in the backward pass instead of storing them, to fit in 8 GB.
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     model.train()
     trainable, total_parameters = model.get_nb_trainable_parameters()
 
