@@ -58,6 +58,19 @@ def learning_rate(step, total, warmup, peak):
     return peak * 0.5 * (1 + math.cos(math.pi * progress))
 
 
+def token_loss(model, batch):
+    """Summed cross-entropy over the answer tokens. Position t predicts token t+1."""
+    with torch.autocast("cuda", dtype=torch.bfloat16):
+        logits = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"]).logits
+    return torch.nn.functional.cross_entropy(
+        logits[:, :-1].flatten(0, 1).float(), batch["labels"][:, 1:].flatten(),
+        ignore_index=IGNORE, reduction="sum")
+
+
+def scored_tokens(batch):
+    return (batch["labels"][:, 1:] != IGNORE).sum().item()
+
+
 @torch.no_grad()
 def validation_loss(model, examples, batch_size, pad_id):
     model.eval()
@@ -65,11 +78,8 @@ def validation_loss(model, examples, batch_size, pad_id):
     ordered = sorted(examples, key=lambda e: len(e[0]))
     for start in range(0, len(ordered), batch_size):
         batch = {k: v.cuda() for k, v in collate(ordered[start:start + batch_size], pad_id).items()}
-        with torch.autocast("cuda", dtype=torch.bfloat16):
-            loss = model(**batch).loss
-        tokens = (batch["labels"] != IGNORE).sum().item()
-        total += loss.item() * tokens
-        count += tokens
+        total += token_loss(model, batch).item()
+        count += scored_tokens(batch)
     model.train()
     return total / count
 
@@ -124,15 +134,10 @@ def train(config, log_path, output_dir):
         for start in range(0, len(batches), accumulate):
             group = [collate(b, pad_id) for b in batches[start:start + accumulate]]
             # Average over scored tokens in the whole group, not over batches.
-            tokens = sum((b["labels"][:, 1:] != IGNORE).sum().item() for b in group)
+            tokens = sum(map(scored_tokens, group))
             running = 0.0
             for batch in group:
-                batch = {k: v.cuda() for k, v in batch.items()}
-                with torch.autocast("cuda", dtype=torch.bfloat16):
-                    logits = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"]).logits
-                    loss = torch.nn.functional.cross_entropy(
-                        logits[:, :-1].flatten(0, 1).float(), batch["labels"][:, 1:].flatten(),
-                        ignore_index=IGNORE, reduction="sum") / tokens
+                loss = token_loss(model, {k: v.cuda() for k, v in batch.items()}) / tokens
                 loss.backward()
                 running += loss.item()
             torch.nn.utils.clip_grad_norm_(model.parameters(), config["clip"])
