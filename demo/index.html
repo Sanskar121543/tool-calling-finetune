@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tool-calling demo</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 0.85rem; padding: 0.5rem; }
+  button { padding: 0.5rem 1.2rem; font-size: 1rem; cursor: pointer; }
+  button:disabled { cursor: wait; }
+  pre { background: #f4f4f4; padding: 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  label { display: block; font-weight: 600; margin: 1rem 0 0.3rem; }
+  #status { color: #555; margin-left: 0.8rem; }
+</style>
+</head>
+<body>
+<h1>Tool-calling demo</h1>
+<p>A small language model (Qwen3-0.6B) fine-tuned to decide when to call a function and with what arguments.
+It runs entirely in your browser; nothing you type is sent to a server. The first run downloads the model,
+which takes a while.</p>
+
+<label for="tools">Functions the model may call (JSON)</label>
+<textarea id="tools" rows="14">[
+  {
+    "name": "get_weather",
+    "description": "Get the weather forecast for a city",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "city": {"type": "string", "description": "City name"},
+        "days": {"type": "integer", "description": "Number of days ahead"}
+      },
+      "required": ["city"]
+    }
+  }
+]</textarea>
+
+<label for="question">Your request</label>
+<textarea id="question" rows="2">What will the weather be like in Pune over the next 3 days?</textarea>
+
+<p><button id="run">Run</button><span id="status"></span></p>
+<label>Model output</label>
+<pre id="output"></pre>
+<p>Code and measured results: <a id="repo" href="https://github.com/Sanskar121543/tool-calling-finetune">GitHub</a>.</p>
+
+<script type="module">
+import { AutoTokenizer, AutoModelForCausalLM, TextStreamer } from
+  "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.4.0";
+
+const MODEL_ID = "__MODEL_ID__";
+const DTYPE = "__DTYPE__";
+const element = (id) => document.getElementById(id);
+let loaded;
+
+async function load() {
+  const device = navigator.gpu && await navigator.gpu.requestAdapter() ? "webgpu" : "wasm";
+  const progress = (p) => {
+    if (p.status === "progress") element("status").textContent = `Downloading ${p.file}: ${Math.round(p.progress)}%`;
+  };
+  const tokenizer = await AutoTokenizer.from_pretrained(MODEL_ID);
+  const model = await AutoModelForCausalLM.from_pretrained(MODEL_ID, { dtype: DTYPE, device, progress_callback: progress });
+  return { tokenizer, model, device };
+}
+
+element("run").addEventListener("click", async () => {
+  const button = element("run");
+  const output = element("output");
+  button.disabled = true;
+  output.textContent = "";
+  try {
+    const tools = JSON.parse(element("tools").value).map((f) => ({ type: "function", function: f }));
+    loaded ??= load();
+    const { tokenizer, model, device } = await loaded;
+    element("status").textContent = `Generating (${device})...`;
+    const inputs = tokenizer.apply_chat_template(
+      [{ role: "user", content: element("question").value }],
+      { tools, add_generation_prompt: true, enable_thinking: false, return_dict: true });
+    const streamer = new TextStreamer(tokenizer, {
+      skip_prompt: true, skip_special_tokens: false,
+      callback_function: (text) => { output.textContent += text.replace("<|im_end|>", ""); },
+    });
+    await model.generate({ ...inputs, max_new_tokens: 256, do_sample: false, streamer });
+    element("status").textContent = "Done";
+  } catch (error) {
+    loaded = undefined;
+    element("status").textContent = `Error: ${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
